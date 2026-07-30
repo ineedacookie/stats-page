@@ -68,6 +68,9 @@ export const LIVE_CAMS: LiveCamDefinition[] = [
   // Requested source pages (verified embeds):
   // - http://hyrumdamcam.com/
   // - https://friendsofbigbearvalley.org/livestream/
+  { id: 'explore-bears', kind: 'youtube-channel', handle: 'explorebears', title: 'Brooks Falls Bears', location: 'explore.org' },
+  { id: 'brooks-falls-low', kind: 'youtube-video', videoId: 'EwTH5yY7Mks', title: 'Brooks Falls Bears Low', location: 'Brooks Falls, Katmai National Park' },
+  { id: 'brooks-falls-high', kind: 'youtube-video', videoId: 'J7ZrIDvqlic', title: 'Brooks Falls Bears Upper', location: 'Brooks Falls, Katmai National Park' },
   { id: 'hyrum-dam-live', kind: 'youtube-video', videoId: 'xE5HObctj6c', title: 'Hyrum Dam Live Cam', location: 'Hyrum, Utah' },
   { id: 'fobbv-eagle-cam-1', kind: 'youtube-video', videoId: 'B4-L2nfGcuE', title: 'Big Bear Bald Eagle Nest - Cam 1', location: 'Big Bear Valley, California' },
   { id: 'fobbv-eagle-cam-2', kind: 'youtube-video', videoId: '41eq4VzCYc4', title: 'Big Bear Bald Eagle Wide View - Cam 2', location: 'Big Bear Valley, California' },
@@ -89,7 +92,6 @@ export const LIVE_CAMS: LiveCamDefinition[] = [
   // explore.org category channels add whichever other broadcast is currently
   // featured live, while the entries above guarantee the requested viewpoints.
   { id: 'explore-nature', kind: 'youtube-channel', handle: 'ExploreLiveNatureCams', title: 'Featured Nature Cam', location: 'explore.org' },
-  { id: 'explore-bears', kind: 'youtube-channel', handle: 'explorebears', title: 'Brown Bears', location: 'explore.org' },
   { id: 'explore-oceans', kind: 'youtube-channel', handle: 'ExploreOceans', title: 'Ocean Cam', location: 'explore.org' },
   { id: 'explore-birds', kind: 'youtube-channel', handle: 'ExploreBirds', title: 'Bird & Eagle Cams', location: 'explore.org' },
   { id: 'explore-pandas-polar', kind: 'youtube-channel', handle: 'ExplorePandasandPolarBears', title: 'Pandas & Polar Bears', location: 'explore.org' },
@@ -101,7 +103,6 @@ export const LIVE_CAMS: LiveCamDefinition[] = [
   { id: 'explore-zen', kind: 'youtube-channel', handle: 'ExploreZenDen', title: 'Zen Den', location: 'explore.org' },
   { id: 'explore-africa', kind: 'youtube-channel', handle: 'ExploreAfrica', title: 'African Wildlife', location: 'explore.org' },
   { id: 'explore-farm', kind: 'youtube-channel', handle: 'ExploreFarmLife', title: 'Farm Life', location: 'explore.org' },
-  { id: 'explore-dogs', kind: 'youtube-channel', handle: 'ExploreDogs', title: 'Dogs & Puppies', location: 'explore.org' },
   { id: 'explore-wolves-bison', kind: 'youtube-channel', handle: 'ExploreWolvesandBison', title: 'Wolves & Bison', location: 'explore.org' },
   { id: 'explore-apes', kind: 'youtube-channel', handle: 'ExploreGreatApes', title: 'Great Apes', location: 'explore.org' },
   { id: 'explore-hummingbirds', kind: 'youtube-channel', handle: 'ExploreHummingbirds', title: 'Hummingbirds', location: 'explore.org' },
