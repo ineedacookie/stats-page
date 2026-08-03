@@ -121,6 +121,9 @@ export const LIVE_CAMS: LiveCamDefinition[] = [
       'https://vauth.command.verkada.com/__v/the-hagadone-corporation/embed/html/8221eb92-97ac-4ab8-900e-7f0e21c83474/?widescreen=1',
   },
 
+  // Corn Palace (Mitchell, South Dakota)
+  { id: 'corn-palace', kind: 'hls', title: 'Corn Palace', location: 'Mitchell, South Dakota', hlsUrl: 'https://cornpalace.com/157/Corn-Cam' },
+
   // San Diego Zoo (direct HLS)
   { id: 'sdz-panda', kind: 'hls', title: 'Giant Pandas', location: 'San Diego Zoo', hlsUrl: camzone('zssd-panda2024') },
   { id: 'sdz-tiger', kind: 'hls', title: 'Sumatran Tigers', location: 'San Diego Zoo Safari Park', hlsUrl: camzone('zssd-tiger') },
