@@ -82,6 +82,9 @@ export const SERVER_CONFIG = {
     process.env.CAM_LIVENESS_TIMEOUT_MS,
     8_000,
   ),
+  userCamsStoreFile:
+    process.env.USER_CAMS_STORE_FILE ??
+    path.resolve(process.cwd(), 'server-data/user-cams.json'),
   internetLiveStatsUrl:
     process.env.ILS_SOURCE_URL ?? 'https://www.internetlivestats.com/',
   worldometersUrl: process.env.WORLDMETERS_SOURCE_URL ?? 'https://www.worldometers.info/',

@@ -16,6 +16,22 @@ const SEGMENT_FETCH_TIMEOUT_MS = 30_000
 const readQueryString = (value: unknown): string | null =>
   typeof value === 'string' && value.length > 0 ? value : null
 
+// Read a string parameter from either the query string or a JSON body. The add
+// and remove endpoints accept both so they can be "hit" as plain URLs or driven
+// by the admin page's form.
+const readStringParam = (
+  request: ExpressRequest,
+  key: string,
+): string | null => {
+  const queryValue = readQueryString(request.query[key])
+  if (queryValue) {
+    return queryValue
+  }
+  const body = (request.body ?? {}) as Record<string, unknown>
+  const bodyValue = body[key]
+  return typeof bodyValue === 'string' && bodyValue.length > 0 ? bodyValue : null
+}
+
 const isAllowedUpstream = (rawUrl: string): boolean => {
   let parsed: URL
   try {
@@ -116,6 +132,61 @@ const fetchPlaylist = async (
 
 export const createCamsRouter = (camService: LiveCamService): Router => {
   const router = Router()
+
+  // List every cam currently in the rotation, for the admin management page.
+  router.get('/cams/list', (_request, response) => {
+    response.json({ cams: camService.getCams() })
+  })
+
+  // Add a cam to the rotation. No auth by design — the deployment is trusted.
+  // Usable as a plain URL (GET) or from the admin form (POST JSON).
+  const addCamHandler = async (
+    request: ExpressRequest,
+    response: ExpressResponse,
+  ): Promise<void> => {
+    const url = readStringParam(request, 'url')
+    if (!url) {
+      response
+        .status(400)
+        .json({ error: 'Missing required "url" parameter.' })
+      return
+    }
+
+    const result = await camService.addCam(url, {
+      title: readStringParam(request, 'title') ?? undefined,
+      location: readStringParam(request, 'location') ?? undefined,
+    })
+    if (!result.ok) {
+      response.status(400).json({ error: result.error })
+      return
+    }
+
+    response.json({ ok: true, cam: result.cam })
+  }
+  router.get('/cams/add', addCamHandler)
+  router.post('/cams/add', addCamHandler)
+
+  // Permanently remove a cam from the rotation.
+  const removeCamHandler = async (
+    request: ExpressRequest,
+    response: ExpressResponse,
+  ): Promise<void> => {
+    const id = readStringParam(request, 'id')
+    if (!id) {
+      response.status(400).json({ error: 'Missing required "id" parameter.' })
+      return
+    }
+
+    const removed = await camService.removeCam(id)
+    if (!removed) {
+      response.status(404).json({ error: `No cam with id "${id}" was found.` })
+      return
+    }
+
+    response.json({ ok: true })
+  }
+  router.get('/cams/remove', removeCamHandler)
+  router.post('/cams/remove', removeCamHandler)
 
   // Returns a currently-live cam selection for the client to play.
   router.get('/cams/next', async (request, response) => {

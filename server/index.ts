@@ -132,6 +132,7 @@ const createApp = async (): Promise<{
   const liveCamService = new LiveCamService({
     livenessTtlMs: SERVER_CONFIG.camLivenessTtlMs,
     livenessTimeoutMs: SERVER_CONFIG.camLivenessTimeoutMs,
+    userCamsStoreFile: SERVER_CONFIG.userCamsStoreFile,
   })
 
   const app = express()
@@ -146,6 +147,20 @@ const createApp = async (): Promise<{
       spuriousIntervalMs: SERVER_CONFIG.spuriousScrapeIntervalMs,
       pagesPerRun: SERVER_CONFIG.spuriousPagesPerRun,
     })
+  })
+
+  // Cam management page (builds into dist from public/).
+  const adminCamsPagePath = fileURLToPath(
+    new URL('../dist/admin/cams.html', import.meta.url),
+  )
+  app.get('/admin/cams', (_request, response) => {
+    if (existsSync(adminCamsPagePath)) {
+      response.sendFile(adminCamsPagePath)
+    } else {
+      response
+        .status(503)
+        .send('Admin page not built yet. Run "npm run build:client".')
+    }
   })
 
   if (existsSync(CLIENT_INDEX_PATH)) {

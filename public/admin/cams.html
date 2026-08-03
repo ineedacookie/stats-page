@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Cam Feed Manager</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #0f1419;
+        --panel: #1a212b;
+        --border: #2c3744;
+        --text: #e6edf3;
+        --muted: #8b98a5;
+        --accent: #3b82f6;
+        --danger: #ef4444;
+        --ok: #22c55e;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        background: var(--bg);
+        color: var(--text);
+        padding: 2rem;
+      }
+      h1 {
+        font-size: 1.4rem;
+        margin: 0 0 1.5rem;
+      }
+      h2 {
+        font-size: 1rem;
+        margin: 0 0 1rem;
+        color: var(--muted);
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+      }
+      main {
+        max-width: 1100px;
+        margin: 0 auto;
+      }
+      .panel {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 1.25rem;
+        margin-bottom: 1.5rem;
+      }
+      form {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 0.9rem;
+      }
+      label {
+        display: flex;
+        flex-direction: column;
+        gap: 0.35rem;
+        font-size: 0.85rem;
+        color: var(--muted);
+      }
+      input {
+        background: var(--bg);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        color: var(--text);
+        padding: 0.6rem 0.7rem;
+        font-size: 0.9rem;
+        font-family: inherit;
+      }
+      input:focus {
+        outline: none;
+        border-color: var(--accent);
+      }
+      .actions {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+      }
+      button {
+        background: var(--accent);
+        color: #fff;
+        border: none;
+        border-radius: 6px;
+        padding: 0.6rem 1.1rem;
+        font-size: 0.9rem;
+        font-family: inherit;
+        cursor: pointer;
+      }
+      button:hover {
+        filter: brightness(1.1);
+      }
+      button.remove {
+        background: transparent;
+        color: var(--danger);
+        border: 1px solid var(--danger);
+        padding: 0.35rem 0.7rem;
+        font-size: 0.8rem;
+      }
+      .hint {
+        margin: 0.9rem 0 0;
+        font-size: 0.8rem;
+        color: var(--muted);
+      }
+      .hint code {
+        background: var(--bg);
+        border: 1px solid var(--border);
+        border-radius: 4px;
+        padding: 0.1rem 0.35rem;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.85rem;
+      }
+      th,
+      td {
+        text-align: left;
+        padding: 0.55rem 0.6rem;
+        border-bottom: 1px solid var(--border);
+        vertical-align: top;
+      }
+      th {
+        color: var(--muted);
+        font-weight: 600;
+        font-size: 0.75rem;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+      }
+      td.src {
+        color: var(--muted);
+        max-width: 260px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      td.kind {
+        color: var(--accent);
+      }
+      td.id {
+        color: var(--muted);
+        font-size: 0.75rem;
+      }
+      a.view {
+        color: var(--accent);
+        text-decoration: none;
+        white-space: nowrap;
+      }
+      a.view:hover {
+        text-decoration: underline;
+      }
+      .empty {
+        color: var(--muted);
+        font-size: 0.85rem;
+        margin: 0.75rem 0 0;
+      }
+      .status {
+        min-height: 1.2rem;
+        margin: 0 0 1rem;
+        font-size: 0.85rem;
+        color: var(--ok);
+      }
+      .status.error {
+        color: var(--danger);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Cam Feed Manager</h1>
+
+      <p id="status" class="status" role="status"></p>
+
+      <section class="panel">
+        <h2>Add a feed</h2>
+        <form id="add-form">
+          <label>
+            URL (YouTube watch / shorts / @channel link, or a direct HLS stream)
+            <input name="url" required placeholder="https://www.youtube.com/watch?v=..." />
+          </label>
+          <label>
+            Title (optional)
+            <input name="title" placeholder="e.g. Brooks Falls Bears" />
+          </label>
+          <label>
+            Location (optional)
+            <input name="location" placeholder="e.g. Katmai National Park, Alaska" />
+          </label>
+          <div class="actions">
+            <button type="submit">Add</button>
+            <span class="hint">
+              Tip: you can also add by URL:
+              <code>/api/cams/add?url=...&amp;title=...</code>
+            </span>
+          </div>
+        </form>
+      </section>
+
+      <section class="panel">
+        <h2>Feeds in rotation (<span id="count">0</span>)</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Title</th>
+              <th>Location</th>
+              <th>Kind</th>
+              <th>Source</th>
+              <th>ID</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="cams-body"></tbody>
+        </table>
+        <p id="empty" class="empty" hidden>No feeds in the rotation.</p>
+      </section>
+    </main>
+
+    <script>
+      const state = { cams: [] }
+      const $ = (selector) => document.querySelector(selector)
+
+      const sourceText = (cam) => {
+        if (cam.kind === 'youtube-video') return 'watch?v=' + cam.videoId
+        if (cam.kind === 'youtube-channel') return '@' + cam.handle
+        if (cam.kind === 'hls') return cam.hlsUrl
+        if (cam.kind === 'verkada') return cam.authUrl
+        return ''
+      }
+
+      const setStatus = (message, isError = false) => {
+        const el = $('#status')
+        el.textContent = message
+        el.className = 'status' + (isError ? ' error' : '')
+      }
+
+      const render = () => {
+        $('#count').textContent = state.cams.length
+        $('#empty').hidden = state.cams.length > 0
+        const body = $('#cams-body')
+        body.innerHTML = ''
+
+        for (const cam of state.cams) {
+          const tr = document.createElement('tr')
+
+          const title = document.createElement('td')
+          title.textContent = cam.title
+
+          const location = document.createElement('td')
+          location.textContent = cam.location
+
+          const kind = document.createElement('td')
+          kind.className = 'kind'
+          kind.textContent = cam.kind
+
+          const source = document.createElement('td')
+          source.className = 'src'
+          source.textContent = sourceText(cam)
+          source.title = sourceText(cam)
+
+          const idCell = document.createElement('td')
+          idCell.className = 'id'
+          idCell.textContent = cam.id
+
+          const view = document.createElement('td')
+          const viewLink = document.createElement('a')
+          viewLink.className = 'view'
+          viewLink.textContent = 'View \u2192'
+          viewLink.href = '/?cam=' + encodeURIComponent(cam.id)
+          view.appendChild(viewLink)
+
+          const action = document.createElement('td')
+          const button = document.createElement('button')
+          button.className = 'remove'
+          button.textContent = 'Remove'
+          button.addEventListener('click', () => removeCam(cam.id))
+          action.appendChild(button)
+
+          tr.append(title, location, kind, source, idCell, view, action)
+          body.appendChild(tr)
+        }
+      }
+
+      const refresh = async () => {
+        const response = await fetch('/api/cams/list')
+        if (!response.ok) {
+          setStatus('Failed to load feeds.', true)
+          return
+        }
+        const data = await response.json()
+        state.cams = Array.isArray(data.cams) ? data.cams : []
+        render()
+      }
+
+      const addCam = async (url, title, location) => {
+        const response = await fetch('/api/cams/add', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url, title, location }),
+        })
+        const data = await response.json().catch(() => ({}))
+        if (!response.ok) {
+          setStatus('Add failed: ' + (data.error || response.status), true)
+          return false
+        }
+        setStatus('Added "' + (data.cam.title || data.cam.id) + '".')
+        await refresh()
+        return true
+      }
+
+      const removeCam = async (id) => {
+        const response = await fetch('/api/cams/remove', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id }),
+        })
+        const data = await response.json().catch(() => ({}))
+        if (!response.ok) {
+          setStatus('Remove failed: ' + (data.error || response.status), true)
+          return
+        }
+        setStatus('Removed cam "' + id + '".')
+        await refresh()
+      }
+
+      $('#add-form').addEventListener('submit', (event) => {
+        event.preventDefault()
+        const form = event.currentTarget
+        const url = form.elements.url.value.trim()
+        const title = form.elements.title.value.trim()
+        const location = form.elements.location.value.trim()
+        if (!url) return
+        setStatus('Checking URL...')
+        void addCam(url, title, location).then((ok) => {
+          if (!ok) return
+          form.elements.url.value = ''
+          form.elements.title.value = ''
+          form.elements.location.value = ''
+        })
+      })
+
+      void refresh()
+    </script>
+  </body>
+</html>

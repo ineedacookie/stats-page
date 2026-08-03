@@ -1,3 +1,7 @@
+import { readFileSync } from 'node:fs'
+import { promises as fs } from 'node:fs'
+import path from 'node:path'
+
 import { LIVE_CAMS, type LiveCamDefinition } from '../config/liveCams.js'
 
 interface CamSelectionBase {
@@ -18,11 +22,29 @@ interface CacheEntry {
 interface LiveCamServiceOptions {
   livenessTtlMs: number
   livenessTimeoutMs: number
+  userCamsStoreFile: string
 }
+
+interface UserCamsStoreFile {
+  version: 1
+  added: LiveCamDefinition[]
+  removedIds: string[]
+}
+
+interface AddCamOptions {
+  title?: string
+  location?: string
+}
+
+export type AddCamResult =
+  | { ok: true; cam: LiveCamDefinition }
+  | { ok: false; error: string }
 
 const MAX_RECENT = 8
 const MAX_RANDOM_RESOLUTION_ATTEMPTS = 2
 const VERKADA_HLS_HOST = 'vstream.command.verkada.com'
+const USER_CAMS_WRITE_TEMP_SUFFIX = '.tmp-write'
+const USER_CAM_ID_PREFIX = 'user-'
 
 // A desktop browser UA is required — YouTube serves a stripped page (without the
 // canonical live video) to unknown/bot agents.
@@ -53,7 +75,9 @@ const cleanTitle = (raw: string): string =>
 export class LiveCamService {
   private readonly livenessTtlMs: number
   private readonly livenessTimeoutMs: number
-  private readonly cams: LiveCamDefinition[]
+  private readonly userCamsStoreFile: string
+  private cams: LiveCamDefinition[]
+  private userStore: UserCamsStoreFile
   private readonly cache = new Map<string, CacheEntry>()
   private readonly pendingResolutions = new Map<
     string,
@@ -64,7 +88,9 @@ export class LiveCamService {
   public constructor(options: LiveCamServiceOptions) {
     this.livenessTtlMs = options.livenessTtlMs
     this.livenessTimeoutMs = options.livenessTimeoutMs
-    this.cams = LIVE_CAMS
+    this.userCamsStoreFile = options.userCamsStoreFile
+    this.userStore = this.loadUserStore()
+    this.cams = this.buildCams()
   }
 
   // Pick a random cam that is currently live, skipping the excluded id and (when
@@ -120,6 +146,127 @@ export class LiveCamService {
       this.markRecent(cam.id)
     }
     return selection
+  }
+
+  // Return every cam currently in the rotation (built-in minus removed, plus
+  // user-added entries). Used by the admin management interface.
+  public getCams(): LiveCamDefinition[] {
+    return [...this.cams]
+  }
+
+  // Add a cam from a user-supplied URL. YouTube watch/shorts/channel links are
+  // parsed into their kind-specific definition; any other URL is treated as a
+  // direct HLS stream. The URL is verified to be currently live/streamable
+  // before being accepted; a failure returns an error instead of adding.
+  // Persisted to disk so additions survive restarts.
+  public async addCam(
+    rawUrl: string,
+    options: AddCamOptions = {},
+  ): Promise<AddCamResult> {
+    const cam = this.parseUserUrl(rawUrl, options)
+    if (!cam) {
+      return {
+        ok: false,
+        error: 'The provided URL could not be parsed as a cam.',
+      }
+    }
+
+    const existing = this.cams.find((entry) => entry.id === cam.id)
+    if (existing) {
+      return { ok: true, cam: existing }
+    }
+
+    const validation = await this.validateCam(cam)
+    if (!validation.ok) {
+      return { ok: false, error: validation.error }
+    }
+
+    if (validation.title && (!options.title || options.title.trim() === '')) {
+      cam.title = validation.title
+    }
+
+    this.userStore.added.push(cam)
+    this.cams = [...this.cams, cam]
+    await this.saveUserStore()
+    return { ok: true, cam }
+  }
+
+  // Permanently remove a cam by id. User-added cams are deleted from the store;
+  // built-in cams are added to a persisted removal list so they stay out of the
+  // rotation across restarts.
+  public async removeCam(camId: string): Promise<boolean> {
+    const addedIndex = this.userStore.added.findIndex((cam) => cam.id === camId)
+    if (addedIndex >= 0) {
+      this.userStore.added.splice(addedIndex, 1)
+      this.cams = this.cams.filter((cam) => cam.id !== camId)
+      await this.saveUserStore()
+      return true
+    }
+
+    if (
+      LIVE_CAMS.some((cam) => cam.id === camId) &&
+      !this.userStore.removedIds.includes(camId)
+    ) {
+      this.userStore.removedIds.push(camId)
+      this.cams = this.cams.filter((cam) => cam.id !== camId)
+      await this.saveUserStore()
+      return true
+    }
+
+    return false
+  }
+
+  // Verify a prospective user-added cam is actually live and playable before it
+  // is accepted. Returns an error message when it is not.
+  private async validateCam(
+    cam: LiveCamDefinition,
+  ): Promise<
+    | { ok: true; title?: string }
+    | { ok: false; error: string }
+  > {
+    switch (cam.kind) {
+      case 'youtube-video': {
+        const live = await this.fetchYouTubeLivePage(
+          `https://www.youtube.com/watch?v=${cam.videoId}`,
+        )
+        if (!live) {
+          return {
+            ok: false,
+            error:
+              'This YouTube video is not currently live or cannot be embedded.',
+          }
+        }
+        return { ok: true, title: live.title || undefined }
+      }
+      case 'youtube-channel': {
+        const live = await this.fetchYouTubeChannelLive(cam.handle)
+        if (!live) {
+          return {
+            ok: false,
+            error:
+              'This YouTube channel has no current live broadcast that can be embedded.',
+          }
+        }
+        return { ok: true, title: live.title || undefined }
+      }
+      case 'hls': {
+        const ok = await this.checkManifest(cam.hlsUrl)
+        if (!ok) {
+          return {
+            ok: false,
+            error:
+              'This URL did not return a streamable HLS playlist (#EXTM3U).',
+          }
+        }
+        return { ok: true }
+      }
+      case 'verkada':
+        return { ok: true }
+      default: {
+        const exhaustive: never = cam
+        return exhaustive
+      }
+    }
   }
 
   // Resolve a cam to a playable selection, caching hits and misses for a short
@@ -338,6 +485,214 @@ export class LiveCamService {
     } finally {
       clearTimeout(timer)
     }
+  }
+
+  private buildCams(): LiveCamDefinition[] {
+    const removedIds = new Set(this.userStore.removedIds)
+    return [
+      ...LIVE_CAMS.filter((cam) => !removedIds.has(cam.id)),
+      ...this.userStore.added,
+    ]
+  }
+
+  private loadUserStore(): UserCamsStoreFile {
+    const emptyStore: UserCamsStoreFile = { version: 1, added: [], removedIds: [] }
+    if (!this.userCamsStoreFile) {
+      return emptyStore
+    }
+
+    try {
+      const raw = readFileSync(this.userCamsStoreFile, 'utf8')
+      const parsed = JSON.parse(raw) as Partial<UserCamsStoreFile>
+      return {
+        version: 1,
+        added: Array.isArray(parsed.added)
+          ? this.sanitizeCams(parsed.added)
+          : [],
+        removedIds: Array.isArray(parsed.removedIds)
+          ? parsed.removedIds.filter(
+              (id): id is string => typeof id === 'string' && id.length > 0,
+            )
+          : [],
+      }
+    } catch (error) {
+      const errorCode = (error as NodeJS.ErrnoException).code
+      if (errorCode !== 'ENOENT') {
+        console.error('[cams] failed to load user cam store', error)
+      }
+      return emptyStore
+    }
+  }
+
+  private async saveUserStore(): Promise<void> {
+    if (!this.userCamsStoreFile) {
+      return
+    }
+
+    await fs.mkdir(path.dirname(this.userCamsStoreFile), { recursive: true })
+    const json = JSON.stringify(this.userStore, null, 2)
+    const tempFilePath = `${this.userCamsStoreFile}${USER_CAMS_WRITE_TEMP_SUFFIX}`
+    await fs.writeFile(tempFilePath, json, 'utf8')
+    await fs.rename(tempFilePath, this.userCamsStoreFile)
+  }
+
+  private sanitizeCams(entries: unknown): LiveCamDefinition[] {
+    if (!Array.isArray(entries)) {
+      return []
+    }
+
+    const result: LiveCamDefinition[] = []
+    for (const entry of entries) {
+      if (typeof entry !== 'object' || entry === null) {
+        continue
+      }
+      const candidate = entry as LiveCamDefinition
+      if (
+        typeof candidate.id !== 'string' ||
+        typeof candidate.title !== 'string' ||
+        typeof candidate.location !== 'string'
+      ) {
+        continue
+      }
+
+      if (candidate.kind === 'youtube-video' && typeof candidate.videoId === 'string') {
+        result.push({
+          id: candidate.id,
+          kind: 'youtube-video',
+          videoId: candidate.videoId,
+          title: candidate.title,
+          location: candidate.location,
+        })
+      } else if (
+        candidate.kind === 'youtube-channel' &&
+        typeof candidate.handle === 'string'
+      ) {
+        result.push({
+          id: candidate.id,
+          kind: 'youtube-channel',
+          handle: candidate.handle,
+          title: candidate.title,
+          location: candidate.location,
+        })
+      } else if (candidate.kind === 'hls' && typeof candidate.hlsUrl === 'string') {
+        result.push({
+          id: candidate.id,
+          kind: 'hls',
+          hlsUrl: candidate.hlsUrl,
+          title: candidate.title,
+          location: candidate.location,
+        })
+      } else if (
+        candidate.kind === 'verkada' &&
+        typeof candidate.authUrl === 'string'
+      ) {
+        result.push({
+          id: candidate.id,
+          kind: 'verkada',
+          authUrl: candidate.authUrl,
+          title: candidate.title,
+          location: candidate.location,
+        })
+      }
+    }
+    return result
+  }
+
+  // Turn a user-supplied URL into a cam definition. YouTube watch/shorts links
+  // become youtube-video entries, @handle links become youtube-channel entries,
+  // and everything else is treated as a direct HLS stream URL.
+  private parseUserUrl(
+    rawUrl: string,
+    options: AddCamOptions,
+  ): LiveCamDefinition | null {
+    let parsed: URL
+    try {
+      parsed = new URL(rawUrl)
+    } catch {
+      return null
+    }
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return null
+    }
+
+    const host = parsed.hostname.replace(/^www\./, '')
+    const title =
+      options.title && options.title.trim().length > 0
+        ? options.title.trim()
+        : undefined
+    const location =
+      options.location && options.location.trim().length > 0
+        ? options.location.trim()
+        : undefined
+
+    if (host === 'youtu.be') {
+      const videoId = parsed.pathname.replace(/^\//, '')
+      if (!this.isYoutubeVideoId(videoId)) {
+        return null
+      }
+      return this.toVideoCam(videoId, title, location)
+    }
+
+    if (host === 'youtube.com') {
+      const videoId = parsed.searchParams.get('v')
+      if (videoId && this.isYoutubeVideoId(videoId)) {
+        return this.toVideoCam(videoId, title, location)
+      }
+
+      const shortsMatch = parsed.pathname.match(/^\/shorts\/([\w-]{11})/)
+      if (shortsMatch) {
+        return this.toVideoCam(shortsMatch[1], title, location)
+      }
+
+      const handleMatch = parsed.pathname.match(/^\/@([^/]+)/)
+      if (handleMatch) {
+        const handle = handleMatch[1]
+        return {
+          id: this.toUserCamId(handle),
+          kind: 'youtube-channel',
+          handle,
+          title: title ?? handle,
+          location: location ?? 'YouTube channel',
+        }
+      }
+      return null
+    }
+
+    return {
+      id: this.toUserCamId(rawUrl),
+      kind: 'hls',
+      hlsUrl: rawUrl,
+      title: title ?? host,
+      location: location ?? host,
+    }
+  }
+
+  private toVideoCam(
+    videoId: string,
+    title?: string,
+    location?: string,
+  ): LiveCamDefinition {
+    return {
+      id: this.toUserCamId(videoId),
+      kind: 'youtube-video',
+      videoId,
+      title: title ?? 'YouTube Live',
+      location: location ?? 'YouTube',
+    }
+  }
+
+  private isYoutubeVideoId(value: string): boolean {
+    return /^[\w-]{11}$/.test(value)
+  }
+
+  // Deterministic id for a user-added cam, so re-adding the same URL is a no-op.
+  private toUserCamId(value: string): string {
+    let hash = 0x811c9dc5
+    for (let index = 0; index < value.length; index += 1) {
+      hash ^= value.charCodeAt(index)
+      hash = Math.imul(hash, 0x01000193)
+    }
+    return `${USER_CAM_ID_PREFIX}${(hash >>> 0).toString(36)}`
   }
 
   private orderByFreshness(cams: LiveCamDefinition[]): LiveCamDefinition[] {
