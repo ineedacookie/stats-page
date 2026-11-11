@@ -32,7 +32,7 @@ export type LiveCamDefinition =
 
 // San Diego Zoo publishes each cam as a direct HLS stream on its public CDN
 // (open CORS). Channels drift occasionally (e.g. `zssd-panda` -> `zssd-panda2024`);
-// find the current one on the cam's page under https://zoo.sandiegozoo.org/cams/*.
+// find the current one on the cam's page under https://zoo.sandiegozoo.org/live-cameras.
 const camzone = (channel: string): string =>
   `https://${channel}.hls.camzonecdn.com/CamzoneStreams/${channel}/playlist.m3u8`
 
@@ -66,7 +66,7 @@ const camzone = (channel: string): string =>
 //   server-side because embed-domain restrictions block direct embedding here.
 export const LIVE_CAMS: LiveCamDefinition[] = [
   // Requested source pages (verified embeds):
-  // - http://hyrumdamcam.com/
+  // - https://www.hyrumdamcam.com/
   // - https://friendsofbigbearvalley.org/livestream/
   { id: 'explore-bears', kind: 'youtube-channel', handle: 'explorebears', title: 'Brooks Falls Bears', location: 'explore.org' },
   { id: 'brooks-falls-low', kind: 'youtube-video', videoId: 'EwTH5yY7Mks', title: 'Brooks Falls Bears Low', location: 'Brooks Falls, Katmai National Park' },
@@ -106,8 +106,6 @@ export const LIVE_CAMS: LiveCamDefinition[] = [
   { id: 'explore-wolves-bison', kind: 'youtube-channel', handle: 'ExploreWolvesandBison', title: 'Wolves & Bison', location: 'explore.org' },
   { id: 'explore-apes', kind: 'youtube-channel', handle: 'ExploreGreatApes', title: 'Great Apes', location: 'explore.org' },
   { id: 'explore-hummingbirds', kind: 'youtube-channel', handle: 'ExploreHummingbirds', title: 'Hummingbirds', location: 'explore.org' },
-  { id: 'explore-cats', kind: 'youtube-channel', handle: 'ExploreCatsLionsTigers', title: 'Cats, Lions & Tigers', location: 'explore.org' },
-
   // U.S. Fish & Wildlife Service (YouTube, federal / ad-free)
   { id: 'usfws-eagles', kind: 'youtube-channel', handle: 'USFWS', title: 'Bald Eagle Nest Cam', location: 'U.S. Fish & Wildlife Service' },
 

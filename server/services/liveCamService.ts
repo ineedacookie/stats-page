@@ -117,9 +117,8 @@ export class LiveCamService {
       }
     }
 
-    // Fixed YouTube broadcasts resolve without an upstream liveness request.
-    // Use one as the final fallback so a run of slow/offline network probes can
-    // never hold /cams/next open for every configured source.
+    // Use a fixed YouTube broadcast as the final fallback. `compute` checks
+    // that it is currently live before returning it.
     const fallback = ordered.find(
       (cam) => cam.kind === 'youtube-video' && !attemptedIds.has(cam.id),
     )
@@ -311,12 +310,18 @@ export class LiveCamService {
         }
       }
       case 'youtube-video': {
+        const live = await this.fetchYouTubeLivePage(
+          `https://www.youtube.com/watch?v=${cam.videoId}`,
+        )
+        if (!live) {
+          return null
+        }
         return {
           id: cam.id,
-          title: cam.title,
+          title: live.title || cam.title,
           location: cam.location,
           kind: 'youtube',
-          youtubeId: cam.videoId,
+          youtubeId: live.videoId,
         }
       }
       case 'hls': {
