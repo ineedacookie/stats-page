@@ -225,6 +225,8 @@
         if (cam.kind === 'youtube-video') return 'watch?v=' + cam.videoId
         if (cam.kind === 'youtube-channel') return '@' + cam.handle
         if (cam.kind === 'hls') return cam.hlsUrl
+        if (cam.kind === 'snapshot') return cam.imageUrl
+        if (cam.kind === 'fish-doorbell') return cam.pageUrl
         if (cam.kind === 'verkada') return cam.authUrl
         return ''
       }

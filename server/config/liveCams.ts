@@ -1,5 +1,4 @@
-// A cam is either a specific YouTube livestream, a YouTube channel (resolved
-// to its current featured live video), or a direct HLS stream.
+// Camera sources include YouTube broadcasts, HLS streams, and live snapshots.
 interface LiveCamBase {
   id: string
   title: string
@@ -22,6 +21,14 @@ export type LiveCamDefinition =
   | (LiveCamBase & {
       kind: 'hls'
       hlsUrl: string
+    })
+  | (LiveCamBase & {
+      kind: 'snapshot'
+      imageUrl: string
+    })
+  | (LiveCamBase & {
+      kind: 'fish-doorbell'
+      pageUrl: string
     })
   | (LiveCamBase & {
       kind: 'verkada'
@@ -85,6 +92,8 @@ export const LIVE_CAMS: LiveCamDefinition[] = [
   { id: 'usgs-kilauea-v2', kind: 'youtube-video', videoId: 'Tz5tPqRRv1Y', title: 'Kilauea Volcano Live (V2)', location: 'Hawaiian Volcano Observatory, Hawaii' },
   { id: 'usgs-kilauea-v3', kind: 'youtube-video', videoId: 'gXKuUyKt8mc', title: 'Kilauea Volcano Live (V3)', location: 'Hawaiian Volcano Observatory, Hawaii' },
   { id: 'cornell-bird-cams', kind: 'youtube-channel', handle: 'CornellBirdCams', title: 'Cornell Bird Cams', location: 'Cornell Lab of Ornithology' },
+  // https://www.doc.govt.nz/royalcam
+  { id: 'nz-royal-albatross', kind: 'youtube-video', videoId: 'Mm_zVDDUeNA', title: 'Royal Albatross Cam', location: 'Pukekura / Taiaroa Head, New Zealand' },
   { id: 'whale-museum-live', kind: 'youtube-channel', handle: 'thewhalemuseum', title: 'Lime Kiln Lighthouse Webcam', location: 'San Juan Island, Washington' },
   { id: 'uaf-fairbanks-aurora', kind: 'youtube-video', videoId: 'O52zDyxg5QI', title: 'Fairbanks Aurora Camera', location: 'Fairbanks, Alaska' },
   { id: 'raptor-resource-live', kind: 'youtube-channel', handle: 'RaptorResourceProject', title: 'Raptor Resource Project Live', location: 'Decorah, Iowa' },
@@ -122,9 +131,31 @@ export const LIVE_CAMS: LiveCamDefinition[] = [
   // Corn Palace (Mitchell, South Dakota)
   { id: 'corn-palace', kind: 'hls', title: 'Corn Palace', location: 'Mitchell, South Dakota', hlsUrl: 'https://cornpalace.com/157/Corn-Cam' },
 
+  // https://www.rhb.ch/en/news/livestream/
+  { id: 'rhaetian-railway', kind: 'hls', title: 'Rhaetian Railway', location: 'Graubünden, Switzerland', hlsUrl: 'https://h058.video-stream-hosting.de/vocom-live/_definst_/smil:livestream.smil/playlist.m3u8' },
+
+  // https://en.jigokudani-yaenkoen.co.jp/livecam2/still_en.php
+  { id: 'jigokudani-snow-monkeys', kind: 'snapshot', title: 'Snow Monkeys at Jigokudani', location: 'Nagano, Japan', imageUrl: 'https://en.jigokudani-yaenkoen.co.jp/livecam2/camera.php?action=image&v=jpg:1920x1080' },
+  // https://www.nazarequalifica.pt/index.php/en/praia-norte/webcams
+  { id: 'nazare-big-waves', kind: 'hls', title: 'Nazaré Big Waves', location: 'Praia do Norte, Portugal', hlsUrl: 'https://video-auth1.iol.pt/beachcam/canhaonazare/playlist.m3u8' },
+  { id: 'buchloe-honey-bee-hive', kind: 'youtube-video', title: 'Inside the Honey Bee Hive', location: 'Buchloe, Germany', videoId: 'dBzbfKXQDjI' },
+  { id: 'yellowstone-old-faithful', kind: 'snapshot', title: 'Old Faithful & Upper Geyser Basin', location: 'Yellowstone National Park, Wyoming', imageUrl: 'https://cdn.pixelcaster.com/public.pixelcaster.com/snapshots/yellowstone-old-faithful/latest_1920x.jpg' },
+  // https://www.eso.org/public/outreach/webcams/
+  { id: 'eso-paranal-observatory', kind: 'snapshot', title: 'Paranal Observatory', location: 'Atacama Desert, Chile', imageUrl: 'https://www.eso.org/public/archives/static/pano/latest/pano_PV_960x.jpg' },
+  { id: 'utrecht-fish-doorbell', kind: 'fish-doorbell', title: 'Fish Doorbell', location: 'Utrecht, Netherlands', pageUrl: 'https://visdeurbel.nl/en/' },
+
+  // https://www.snowbasin.com/the-mountain/web-cams/
+  { id: 'snowbasin-needles', kind: 'hls', title: 'Needles', location: 'Snowbasin, Utah', hlsUrl: 'https://b15.hdrelay.com/camera/1b6ed87c-f919-4e59-b9cc-7480e3ca31c3/relay/playlist.m3u8' },
+  { id: 'snowbasin-base-area', kind: 'hls', title: 'Base Area', location: 'Snowbasin, Utah', hlsUrl: 'https://b15.hdrelay.com/camera/621944828db58d080b9eac8b/relay/playlist.m3u8' },
+  { id: 'snowbasin-demoisy', kind: 'hls', title: 'Top of DeMoisy', location: 'Snowbasin, Utah', hlsUrl: 'https://b15.hdrelay.com/camera/64cd66793523045919f02c58/relay/playlist.m3u8' },
+  { id: 'snowbasin-snowstake', kind: 'hls', title: 'Snowstake', location: 'Snowbasin, Utah', hlsUrl: 'https://b15.hdrelay.com/camera/09f922af-169d-4949-9bb7-295c6a859daa/relay/playlist.m3u8' },
+
   // San Diego Zoo (direct HLS)
+  { id: 'sdz-elephants', kind: 'hls', title: 'Elephant Valley', location: 'San Diego Zoo Safari Park', hlsUrl: camzone('zssd-elephant-2025') },
+  { id: 'sdz-platypus', kind: 'hls', title: 'Platypus', location: 'San Diego Zoo Safari Park', hlsUrl: camzone('zssd-platypus2') },
+  { id: 'sdz-giraffes', kind: 'hls', title: 'Giraffes', location: 'San Diego Zoo Safari Park', hlsUrl: camzone('zssd-kijami') },
+  { id: 'sdz-burrowing-owls', kind: 'hls', title: 'Burrowing Owls', location: 'San Diego Zoo Safari Park', hlsUrl: camzone('zssd-owlburrow') },
   { id: 'sdz-panda', kind: 'hls', title: 'Giant Pandas', location: 'San Diego Zoo', hlsUrl: camzone('zssd-panda2024') },
-  { id: 'sdz-tiger', kind: 'hls', title: 'Sumatran Tigers', location: 'San Diego Zoo Safari Park', hlsUrl: camzone('zssd-tiger') },
   { id: 'sdz-polar', kind: 'hls', title: 'Polar Bears', location: 'San Diego Zoo', hlsUrl: camzone('polarplunge') },
   { id: 'sdz-ape', kind: 'hls', title: 'Great Apes', location: 'San Diego Zoo', hlsUrl: camzone('ape') },
   { id: 'sdz-penguin', kind: 'hls', title: 'African Penguins', location: 'San Diego Zoo', hlsUrl: camzone('zssd-penguin') },

@@ -3,7 +3,7 @@
 Fullscreen local dashboard that runs as a scene rotator:
 - A random live nature cam plays fullscreen for 20 minutes
 - Then the stats scene takes over for 3 minutes: Worldometers live counters + Tyler Vigen spurious-correlation graphics
-- Then a new random animal cam, and the loop repeats
+- Then a new random live cam, and the loop repeats
 
 Live cams are curated from these sources:
 - **Friends of Big Bear Valley** - nonprofit eagle cams (Cam 1 + Cam 2), published as non-monetized livestreams.
@@ -23,6 +23,12 @@ Live cams are curated from these sources:
 - **explore.org** — the nonprofit live-nature-cam network (includes Katmai National Park's Brooks Falls bears). Non-monetized YouTube live streams.
 - **U.S. Fish & Wildlife Service** — a federal agency wildlife cam (e.g. a bald eagle nest). Non-monetized YouTube.
 - **San Diego Zoo** — direct HLS from the zoo's own CDN.
+- **Snowbasin Resort** — direct HLS from Needles, the base area, Top of DeMoisy, and the snowstake.
+- **Rhaetian Railway** — live video from rotating viewpoints across the railway in Graubünden, Switzerland.
+- **New Zealand Department of Conservation** — Royal Cam follows a northern royal albatross nest during breeding season.
+- **Jigokudani Monkey Park, Old Faithful, and Paranal Observatory** — live snapshots from their camera providers.
+- **Nazaré Qualifica** — direct surf video from Praia do Norte in Portugal.
+- **Utrecht Fish Doorbell** — underwater video during the spring fish migration. Use the source site to ring the bell.
 - **Floating Green (Coeur d'Alene)** — Verkada-hosted golf-course live cam, resolved/proxied server-side.
 
 Ad policy: YouTube sources are restricted to official nonprofit or government
@@ -109,6 +115,7 @@ All values are optional:
 - `FRONTEND_POLL_INTERVAL_MS` (default `30000`)
 - `CAM_LIVENESS_TTL_MS` (default `60000`)
 - `CAM_LIVENESS_TIMEOUT_MS` (default `6000`)
+- `USER_CAMS_STORE_FILE` (default `server-data/user-cams.json`)
 - `STALE_AFTER_MS` (default `7200000`)
 - `MAX_HISTORY_POINTS` (default `1000`)
 - `REQUEST_TIMEOUT_MS` (default `45000`)
@@ -128,7 +135,8 @@ All values are optional:
 ## Notes
 
 - The screen is a scene rotator: a live nature cam plays fullscreen for 20 minutes, then the stats + spurious-correlation view for 3 minutes, then a new random cam.
-- Edit the curated cam list in `server/config/liveCams.ts`. Entries can be `kind: 'youtube-video'` (specific `videoId`), `kind: 'youtube-channel'` (channel `handle`), `kind: 'hls'` (direct `.m3u8`), or `kind: 'verkada'` (`authUrl` resolved/proxied server-side). Scene durations live in `src/config/scenes.ts`.
+- Edit the curated cam list in `server/config/liveCams.ts`. It supports fixed YouTube videos and live channels, direct HLS, snapshots refreshed every 30 seconds, Verkada, and the seasonal Fish Doorbell player. Scene durations live in `src/config/scenes.ts`.
+- On startup, saved camera lists migrate to version 2 and drop entries identified as cat or big-cat feeds.
 - Specific YouTube broadcasts use fixed IDs and are checked for a current embeddable live stream before playback. Category channels resolve automatically from their `/live` page. San Diego Zoo channel slugs drift occasionally; if a cam stops loading, find its current channel on `https://zoo.sandiegozoo.org/live-cameras` and update the `channel` in the `camzone(...)` URL.
 - Long-run safety: YouTube cams use standard interactive embeds without Player API automation, direct HLS players have startup/stall watchdogs, proxied HLS requests are aborted when the player disconnects, and the page renews its session at a stats boundary every two hours. Stats polling pauses while videos play and omits history the kiosk does not render. Use `npm run kiosk` so the display runs a production React build without the development server or Strict Mode's development-only double mounting.
 - InternetLiveStats ingestion is removed from active dashboard sources.

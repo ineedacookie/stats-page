@@ -129,7 +129,7 @@ const createApp = async (): Promise<{
     historyStore,
   })
 
-  const liveCamService = new LiveCamService({
+  const liveCamService = await LiveCamService.create({
     livenessTtlMs: SERVER_CONFIG.camLivenessTtlMs,
     livenessTimeoutMs: SERVER_CONFIG.camLivenessTimeoutMs,
     userCamsStoreFile: SERVER_CONFIG.userCamsStoreFile,

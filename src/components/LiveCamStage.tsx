@@ -3,7 +3,8 @@ import Hls from 'hls.js'
 
 import type { CamSelection } from '../types/cams'
 
-const HLS_START_TIMEOUT_MS = 30_000
+const CAM_START_TIMEOUT_MS = 30_000
+const SNAPSHOT_REFRESH_MS = 30_000
 const PLAYBACK_WATCHDOG_INTERVAL_MS = 15_000
 const MAX_STALLED_WATCHDOG_CHECKS = 3
 const HLS_INITIAL_BANDWIDTH_ESTIMATE = 5_000_000
@@ -62,6 +63,44 @@ export const LiveCamStage = ({
       }
     }
 
+    if (cam.kind === 'snapshot') {
+      const image = document.createElement('img')
+      const source = new URL(cam.imageUrl)
+      let timer: number
+
+      const notifyError = () => {
+        window.clearTimeout(timer)
+        image.onload = null
+        image.onerror = null
+        setIsPlayerReady(false)
+        onErrorRef.current()
+      }
+      const refresh = () => {
+        source.searchParams.set('_', String(Date.now()))
+        timer = window.setTimeout(notifyError, CAM_START_TIMEOUT_MS)
+        image.src = source.href
+      }
+
+      image.onload = () => {
+        window.clearTimeout(timer)
+        setIsPlayerReady(true)
+        timer = window.setTimeout(refresh, SNAPSHOT_REFRESH_MS)
+      }
+      image.onerror = notifyError
+      image.alt = cam.title
+      image.className = 'h-full w-full object-contain'
+      container.appendChild(image)
+      refresh()
+
+      return () => {
+        window.clearTimeout(timer)
+        image.onload = null
+        image.onerror = null
+        image.removeAttribute('src')
+        image.remove()
+      }
+    }
+
     let cancelled = false
     let fatalNotified = false
     let hasStarted = false
@@ -112,7 +151,7 @@ export const LiveCamStage = ({
 
     playerStartTimer = window.setTimeout(
       notifyFatal,
-      HLS_START_TIMEOUT_MS,
+      CAM_START_TIMEOUT_MS,
     )
     playbackWatchdogTimer = window.setInterval(() => {
       if (
@@ -220,7 +259,7 @@ export const LiveCamStage = ({
       {!cam || isLoading || !isPlayerReady ? (
         <div className="absolute inset-0 flex items-center justify-center bg-slate-950 text-lg text-slate-300">
           {!cam || isLoading
-            ? 'Finding a live animal cam...'
+            ? 'Finding a live cam...'
             : `Starting ${cam.title}...`}
         </div>
       ) : null}
@@ -229,11 +268,11 @@ export const LiveCamStage = ({
         <div className="group absolute bottom-0 right-0 z-10 flex h-32 w-44 items-end justify-end p-5">
           <button
             type="button"
-            aria-label="Play next video"
+            aria-label="Show next camera"
             onClick={onNext}
             className="pointer-events-auto flex translate-y-2 items-center gap-2 whitespace-nowrap rounded-full border border-white/20 bg-black/70 px-4 py-2.5 text-base font-semibold text-white opacity-0 shadow-lg backdrop-blur transition duration-200 hover:bg-black/85 focus-visible:translate-y-0 focus-visible:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-300 group-focus-within:translate-y-0 group-focus-within:opacity-100 group-hover:translate-y-0 group-hover:opacity-100"
           >
-            Next video <span aria-hidden="true">→</span>
+            Next cam <span aria-hidden="true">→</span>
           </button>
         </div>
       ) : null}
@@ -245,6 +284,7 @@ export const LiveCamStage = ({
           {cam.location ? (
             <span className="text-slate-300">· {cam.location}</span>
           ) : null}
+          {cam.kind === 'snapshot' ? <span className="text-slate-300">· Snapshot</span> : null}
         </div>
       ) : null}
     </div>

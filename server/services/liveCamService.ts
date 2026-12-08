@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 
+import { load } from 'cheerio'
+
 import { LIVE_CAMS, type LiveCamDefinition } from '../config/liveCams.js'
 
 interface CamSelectionBase {
@@ -13,6 +15,12 @@ interface CamSelectionBase {
 export type CamSelection =
   | (CamSelectionBase & { kind: 'youtube'; youtubeId: string })
   | (CamSelectionBase & { kind: 'hls'; hlsUrl: string })
+  | Extract<LiveCamDefinition, { kind: 'snapshot' }>
+
+type UserAddableCam = Extract<
+  LiveCamDefinition,
+  { kind: 'youtube-video' | 'youtube-channel' | 'hls' }
+>
 
 interface CacheEntry {
   selection: CamSelection | null
@@ -26,7 +34,7 @@ interface LiveCamServiceOptions {
 }
 
 interface UserCamsStoreFile {
-  version: 1
+  version: 1 | 2
   added: LiveCamDefinition[]
   removedIds: string[]
 }
@@ -43,8 +51,22 @@ export type AddCamResult =
 const MAX_RECENT = 8
 const MAX_RANDOM_RESOLUTION_ATTEMPTS = 2
 const VERKADA_HLS_HOST = 'vstream.command.verkada.com'
+const FISH_DOORBELL_HLS_HOST = 'visdeurbel.videostreams.nl'
 const USER_CAMS_WRITE_TEMP_SUFFIX = '.tmp-write'
 const USER_CAM_ID_PREFIX = 'user-'
+
+const isCatCam = (cam: LiveCamDefinition): boolean => {
+  const label = `${cam.id} ${cam.title}`
+    .replace(/[_-]/g, ' ')
+    .replace(/\b(?:sea lions?|tiger sharks?|tiger trout)\b/gi, '')
+  return (
+    /\b(?:cats?|catcams?|kittens?|kittencams?|felines?|tigers?|lions?|leopards?|cheetahs?|jaguars?|cougars?|pumas?|lynx(?:es)?|bobcats?|ocelots?|caracals?|servals?)\b/i.test(label) ||
+    (cam.kind === 'youtube-channel' &&
+      /^(?:explorecatslionstigers|kittenacademy|bigcatrescue)$/i.test(cam.handle)) ||
+    (cam.kind === 'hls' &&
+      cam.hlsUrl.startsWith('https://zssd-tiger.hls.camzonecdn.com/'))
+  )
+}
 
 // A desktop browser UA is required — YouTube serves a stripped page (without the
 // canonical live video) to unknown/bot agents.
@@ -85,12 +107,27 @@ export class LiveCamService {
   >()
   private recentIds: string[] = []
 
-  public constructor(options: LiveCamServiceOptions) {
+  private constructor(options: LiveCamServiceOptions) {
     this.livenessTtlMs = options.livenessTtlMs
     this.livenessTimeoutMs = options.livenessTimeoutMs
     this.userCamsStoreFile = options.userCamsStoreFile
     this.userStore = this.loadUserStore()
     this.cams = this.buildCams()
+  }
+
+  public static async create(
+    options: LiveCamServiceOptions,
+  ): Promise<LiveCamService> {
+    const service = new LiveCamService(options)
+    if (service.userStore.version === 1) {
+      service.userStore.added = service.userStore.added.filter(
+        (cam) => !isCatCam(cam),
+      )
+      service.userStore.version = 2
+      await service.saveUserStore()
+      service.cams = service.buildCams()
+    }
+    return service
   }
 
   // Pick a random cam that is currently live, skipping the excluded id and (when
@@ -218,7 +255,7 @@ export class LiveCamService {
   // Verify a prospective user-added cam is actually live and playable before it
   // is accepted. Returns an error message when it is not.
   private async validateCam(
-    cam: LiveCamDefinition,
+    cam: UserAddableCam,
   ): Promise<
     | { ok: true; title?: string }
     | { ok: false; error: string }
@@ -259,8 +296,6 @@ export class LiveCamService {
         }
         return { ok: true }
       }
-      case 'verkada':
-        return { ok: true }
       default: {
         const exhaustive: never = cam
         return exhaustive
@@ -324,9 +359,12 @@ export class LiveCamService {
           youtubeId: live.videoId,
         }
       }
-      case 'hls': {
-        const ok = await this.checkManifest(cam.hlsUrl)
-        if (!ok) {
+      case 'hls':
+      case 'fish-doorbell': {
+        const hlsUrl = cam.kind === 'hls'
+          ? cam.hlsUrl
+          : await this.fetchFishDoorbellManifest(cam.pageUrl)
+        if (!hlsUrl || !(await this.checkManifest(hlsUrl))) {
           return null
         }
         return {
@@ -334,9 +372,11 @@ export class LiveCamService {
           title: cam.title,
           location: cam.location,
           kind: 'hls',
-          hlsUrl: cam.hlsUrl,
+          hlsUrl,
         }
       }
+      case 'snapshot':
+        return (await this.checkSnapshot(cam.imageUrl)) ? cam : null
       case 'verkada': {
         const manifestUrl = await this.fetchVerkadaManifest(cam.authUrl)
         if (!manifestUrl) {
@@ -402,6 +442,46 @@ export class LiveCamService {
   private async checkManifest(url: string): Promise<boolean> {
     const body = await this.fetchText(url, {})
     return body !== null && body.includes('#EXTM3U')
+  }
+
+  private async fetchFishDoorbellManifest(pageUrl: string): Promise<string | null> {
+    const html = await this.fetchText(pageUrl, {})
+    if (!html) {
+      return null
+    }
+
+    // The off-season page has highlights but omits the live player.
+    const source = load(html)('video.js-stream[data-src]').attr('data-src')
+    if (!source) {
+      return null
+    }
+
+    try {
+      const url = new URL(source)
+      return url.origin === `https://${FISH_DOORBELL_HLS_HOST}` &&
+        url.pathname.endsWith('.m3u8') && !url.username && !url.password
+        ? url.href
+        : null
+    } catch {
+      return null
+    }
+  }
+
+  private async checkSnapshot(url: string): Promise<boolean> {
+    try {
+      const response = await fetch(url, {
+        signal: AbortSignal.timeout(this.livenessTimeoutMs),
+      })
+      if (!response.ok) {
+        await response.body?.cancel()
+        return false
+      }
+      // Jigokudani serves JPEGs with a text/plain content type.
+      const image = new Uint8Array(await response.arrayBuffer())
+      return image[0] === 0xff && image[1] === 0xd8 && image[2] === 0xff
+    } catch {
+      return false
+    }
   }
 
   // Resolve a Verkada embed-auth URL into the underlying short-lived HLS
@@ -501,7 +581,7 @@ export class LiveCamService {
   }
 
   private loadUserStore(): UserCamsStoreFile {
-    const emptyStore: UserCamsStoreFile = { version: 1, added: [], removedIds: [] }
+    const emptyStore: UserCamsStoreFile = { version: 2, added: [], removedIds: [] }
     if (!this.userCamsStoreFile) {
       return emptyStore
     }
@@ -510,7 +590,7 @@ export class LiveCamService {
       const raw = readFileSync(this.userCamsStoreFile, 'utf8')
       const parsed = JSON.parse(raw) as Partial<UserCamsStoreFile>
       return {
-        version: 1,
+        version: parsed.version === 2 ? 2 : 1,
         added: Array.isArray(parsed.added)
           ? this.sanitizeCams(parsed.added)
           : [],
@@ -609,7 +689,7 @@ export class LiveCamService {
   private parseUserUrl(
     rawUrl: string,
     options: AddCamOptions,
-  ): LiveCamDefinition | null {
+  ): UserAddableCam | null {
     let parsed: URL
     try {
       parsed = new URL(rawUrl)
@@ -676,7 +756,7 @@ export class LiveCamService {
     videoId: string,
     title?: string,
     location?: string,
-  ): LiveCamDefinition {
+  ): UserAddableCam {
     return {
       id: this.toUserCamId(videoId),
       kind: 'youtube-video',
